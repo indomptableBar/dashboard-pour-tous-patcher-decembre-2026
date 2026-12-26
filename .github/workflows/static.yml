@@ -1,0 +1,59 @@
+# Collecte les avis du CERT-FR et publie le tableau de bord sur GitHub Pages
+name: Deploy static content to Pages
+
+on:
+  # À chaque push sur la branche par défaut
+  push:
+    branches: ["main"]
+
+  # Toutes les 3 heures, pour récupérer les nouveaux avis (heure UTC)
+  schedule:
+    - cron: "17 */3 * * *"
+
+  # Lancement manuel depuis l'onglet Actions
+  workflow_dispatch:
+
+# Droits du GITHUB_TOKEN nécessaires au déploiement
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Un seul déploiement à la fois, sans annuler celui en cours
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Si le CERT-FR ne répond pas, la page est publiée avec les données du dépôt
+      - name: Collecter les avis du CERT-FR
+        run: |
+          python3 collecteur.py --pages 10 || echo "::warning::Collecte impossible : publication avec les données du dépôt."
+
+      # Pages attend un index.html ; seul le tableau de bord est publié
+      - name: Préparer le site
+        run: |
+          mkdir -p _site
+          cp dashboard.html _site/index.html
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "_site"
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
